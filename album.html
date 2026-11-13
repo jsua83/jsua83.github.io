@@ -165,9 +165,41 @@
   .shot:hover img { transform: scale(1.06); }
   .shot:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
+  .shot--video { position: relative; }
+  .shot video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    background: #000;
+    transition: transform 0.25s ease;
+  }
+  .shot--video:hover video { transform: scale(1.06); }
+  .shot--video .play {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 46px;
+    height: 46px;
+    margin: -23px 0 0 -23px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+  .shot--video .play::after {
+    content: "";
+    margin-left: 4px;
+    border-style: solid;
+    border-width: 9px 0 9px 15px;
+    border-color: transparent transparent transparent #fff;
+  }
+
   @media (prefers-reduced-motion: reduce) {
-    .shot img { transition: none; }
-    .shot:hover img { transform: none; }
+    .shot img, .shot video { transition: none; }
+    .shot:hover img, .shot--video:hover video { transform: none; }
   }
 </style>
 </head>
@@ -197,12 +229,21 @@
     var API = "https://api.github.com/repos/jsua83/jsua83.github.io/git/trees/main?recursive=1";
     var SITE = "https://jsua83.github.io/";
     var IMG_RE = /\.(jpe?g|png|gif|webp)$/i;
+    var VIDEO_RE = /\.(mp4|webm|mov|m4v)$/i;
     var YEAR_RE = /^(\d{4})-/;
     var status = document.getElementById("status");
     var sections = document.getElementById("sections");
     var yearnav = document.getElementById("yearnav");
     var yearnavInner = document.getElementById("yearnavInner");
     var countLine = document.getElementById("countLine");
+
+    // "사진 12장 · 동영상 2개" (동영상이 없으면 "12장")
+    function countText(list) {
+      var v = list.filter(function (p) { return p.isVideo; }).length;
+      var n = list.length - v;
+      if (!v) return n + "장";
+      return (n ? "사진 " + n + "장 · " : "") + "동영상 " + v + "개";
+    }
 
     fetch(API)
       .then(function (res) {
@@ -213,11 +254,12 @@
         var items = (data && data.tree) || [];
         var photos = items
           .filter(function (it) {
-            return it.type === "blob" && it.path.indexOf("album/") === 0 && IMG_RE.test(it.path);
+            return it.type === "blob" && it.path.indexOf("album/") === 0 &&
+              (IMG_RE.test(it.path) || VIDEO_RE.test(it.path));
           })
           .map(function (it) {
             var fileName = it.path.slice("album/".length);
-            return { name: fileName, download_url: SITE + it.path };
+            return { name: fileName, download_url: SITE + it.path, isVideo: VIDEO_RE.test(fileName) };
           })
           .sort(function (a, b) { return b.name.localeCompare(a.name, "ko"); });
 
@@ -226,7 +268,7 @@
           return;
         }
         status.remove();
-        countLine.textContent = photos.length + "장";
+        countLine.textContent = countText(photos);
 
         // 연도별로 모으기: 2008년부터는 연도 하나씩, 2007년 이전은 구간(2000~2007 / ~1999)으로 묶는다
         var byYear = {};
@@ -279,7 +321,7 @@
           h2.textContent = grp.label;
           var count = document.createElement("span");
           count.className = "count";
-          count.textContent = grp.items.length + "장";
+          count.textContent = countText(grp.items);
           h2.appendChild(count);
           section.appendChild(h2);
 
@@ -291,11 +333,29 @@
             a.href = p.download_url;
             a.target = "_blank";
             a.rel = "noopener";
-            var img = document.createElement("img");
-            img.src = p.download_url;
-            img.loading = "lazy";
-            img.alt = p.name.replace(/\.[a-z]+$/i, "").replace(/[-_]/g, " ");
-            a.appendChild(img);
+            var label = p.name.replace(/\.[a-z0-9]+$/i, "").replace(/[-_]/g, " ");
+            if (p.isVideo) {
+              // 동영상: 첫 장면을 미리보기로 보여주고, 누르면 새 탭에서 재생
+              a.className += " shot--video";
+              a.setAttribute("aria-label", "동영상 " + label);
+              var video = document.createElement("video");
+              video.src = p.download_url + "#t=0.1";
+              video.preload = "metadata";
+              video.muted = true;
+              video.playsInline = true;
+              video.setAttribute("playsinline", "");
+              video.setAttribute("aria-hidden", "true");
+              a.appendChild(video);
+              var play = document.createElement("span");
+              play.className = "play";
+              a.appendChild(play);
+            } else {
+              var img = document.createElement("img");
+              img.src = p.download_url;
+              img.loading = "lazy";
+              img.alt = label;
+              a.appendChild(img);
+            }
             grid.appendChild(a);
           });
           section.appendChild(grid);
