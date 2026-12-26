@@ -1,4 +1,4 @@
-/* 방문자 집계 + 화면 오른쪽 위 방문자 수 표시 (GoatCounter)
+/* 방문 통계(GoatCounter) + 화면 오른쪽 위 "오늘 · 전체" 방문자 수 표시
    네 자료방(메인 · serinfo · readingjesus · bible)의 모든 페이지가 이 파일 하나를 불러 씁니다.
    새 페이지에는 </body> 바로 앞에 아래 한 줄만 넣으면 됩니다.
    <script src="https://jsua83.github.io/visitors.js" defer></script> */
@@ -29,16 +29,45 @@
   box.appendChild(label);
   document.body.insertBefore(box, document.body.firstChild);
 
-  // GoatCounter 응답은 브라우저에 4시간 저장되므로, 주소를 10분마다 바꿔 최근 숫자를 가져옵니다
-  fetch(HOST + '/counter/' + encodeURIComponent(KEY) + '.json?t=' + Math.floor(Date.now() / 6e5))
-    .then(function (r) { return r.json(); })
-    .then(function (d) {
-      var n = parseInt(String(d.count).replace(/\D/g, ''), 10);
-      if (!n) return;
-      label.textContent = '방문자 ' + n.toLocaleString('ko-KR') + '명';
-      box.classList.add('on');
-    })
-    .catch(function () {});   // 숫자를 못 가져오면 아무것도 표시하지 않음
+  /* 화면 숫자는 Abacus(무료 카운터)로 셉니다. GoatCounter 의 공개 숫자는 4시간마다만 바뀌고
+     하루가 한국 시간 오전 9시에 시작해서 "오늘"을 표시할 수 없기 때문입니다.
+     한 기기는 자료방마다 하루(한국 시간)에 1명으로 셉니다. */
+  var COUNTER = 'https://abacus.jasoncameron.dev';
+  var SPACE = 'jsua83-github-io';
+  var site = known ? dir : 'main';
+
+  function ask(action, key) {
+    return fetch(COUNTER + '/' + action + '/' + SPACE + '/' + key).then(function (r) {
+      if (r.status === 404) return { value: 0 };   // 아직 아무도 안 온 날
+      if (!r.ok) throw new Error(r.status);
+      return r.json();
+    }).then(function (d) { return d.value; });
+  }
+  function showVisitors() {
+    var today = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
+    var action = 'get';
+    try {
+      var mine = localStorage.getItem('skipgc') === 't';   // #toggle-goatcounter 로 뺀 기기
+      if (location.hostname === 'jsua83.github.io' && !navigator.webdriver && !mine &&
+          localStorage.getItem('visited-' + site) !== today) {
+        localStorage.setItem('visited-' + site, today);
+        action = 'hit';
+      }
+    } catch (e) {}
+    Promise.all([ask(action, site + '-' + today.replace(/-/g, '')), ask(action, site)])
+      .then(function (n) {
+        if (!n[1]) return;
+        label.textContent = '오늘 ' + n[0].toLocaleString('ko-KR') + '명 · 전체 ' + n[1].toLocaleString('ko-KR') + '명';
+        box.classList.add('on');
+      })
+      .catch(function () {});   // 숫자를 못 가져오면 아무것도 표시하지 않음
+  }
+  if (document.visibilityState === 'visible') showVisitors();
+  else document.addEventListener('visibilitychange', function f() {
+    if (document.visibilityState !== 'visible') return;
+    document.removeEventListener('visibilitychange', f);
+    showVisitors();
+  });
 
   /* ---------- 방문 기록 ---------- */
   function countSite() {
