@@ -29,7 +29,8 @@
   box.appendChild(label);
   document.body.insertBefore(box, document.body.firstChild);
 
-  fetch(HOST + '/counter/' + encodeURIComponent(KEY) + '.json')
+  // GoatCounter 응답은 브라우저에 4시간 저장되므로, 주소를 10분마다 바꿔 최근 숫자를 가져옵니다
+  fetch(HOST + '/counter/' + encodeURIComponent(KEY) + '.json?t=' + Math.floor(Date.now() / 6e5))
     .then(function (r) { return r.json(); })
     .then(function (d) {
       var n = parseInt(String(d.count).replace(/\D/g, ''), 10);
